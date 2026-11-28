@@ -1,4 +1,5 @@
 -- ================================================================
+-- UWAGA: po supabase/schema.sql uruchom zawsze także supabase/gsync.sql (synchronizacja Google, prywatne wydarzenia, blokady admina).
 --  Listo Team – baza danych (Supabase). Wklej całość: SQL Editor → New query → Run.
 --  Skrypt można uruchamiać wielokrotnie (tworzy brakujące elementy, aktualizuje funkcje).
 -- ================================================================
@@ -352,7 +353,7 @@ begin
     select m.workspace_id, m.user_id, w.timezone
     from ws_members m join workspaces w on w.id = m.workspace_id
     where extract(hour from now() at time zone w.timezone) = 8
-      and coalesce((select p.state->'settings'->>'overduePush' from team_prefs p where p.user_id = m.user_id), 'true') <> 'false'
+      and (coalesce((select p.state->'settings'->>'overduePush' from team_prefs p where p.user_id = m.user_id), 'true') <> 'false' or coalesce(m.notif_lock, '[]'::jsonb) ? 'overdue')
   loop
     select count(*), string_agg(x.title, ', ' order by x.due), (array_agg(x.id order by x.due))[1]
       into n, titles, first_id
