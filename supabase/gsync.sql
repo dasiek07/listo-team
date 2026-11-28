@@ -130,7 +130,7 @@ drop trigger if exists ws_items_gsync on public.ws_items;
 create trigger ws_items_gsync after insert or update or delete on public.ws_items for each row execute function public.ws_items_gsync();
 
 -- pobieranie zmian z Google co 2 minuty (i pełne sprawdzenie raz na dobę)
-create or replace function public.gsync_tick(full boolean default false) returns void
+create or replace function public.gsync_tick(full_sync boolean default false) returns void
 language plpgsql security definer set search_path = public, extensions as $$
 declare url text; secret text;
 begin
@@ -138,7 +138,7 @@ begin
   if not exists (select 1 from ws_gsync where work_cal is not null) and not exists (select 1 from ws_gcal_links) then return; end if;
   select replace(value, '/functions/v1/push', '/functions/v1/gsync') into url from private.secrets where key = 'push_url';
   select value into secret from private.secrets where key = 'push_secret';
-  perform net.http_post(url := url, body := jsonb_build_object('op', 'pull', 'full', full), headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret), timeout_milliseconds := 60000);
+  perform net.http_post(url := url, body := jsonb_build_object('op', 'pull', 'full', full_sync), headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret), timeout_milliseconds := 60000);
 end $$;
 revoke execute on function public.gsync_tick(boolean) from public, anon, authenticated;
 do $$ begin
