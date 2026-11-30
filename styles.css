@@ -3538,3 +3538,61 @@ html.no-proj .meta-proj, html.no-proj .td-proj, html.no-proj .my-pj, html.no-pro
 .nf-menu .nf-ic .av { --s: 30px !important; }
 .nf-menu .menu-item:not(.nf) { min-height: 50px; font-size: 14.5px; }
 @media (max-width: 900px) { .stepper button { width: 38px; height: 38px; font-size: 18px; } }
+
+/* ================================================================
+   LISTO TEAM v9 – X w okienkach, prosty wybór godziny, priorytety w jednej linii
+   ================================================================ */
+/* przycisk X – zawsze widoczny */
+#popover > .pop-x { display: grid; place-items: center; width: 42px; height: 42px; margin: 6px 6px 0 auto; border-radius: 50%; background: var(--hover-2); color: var(--text); border: 1px solid var(--line-2); position: sticky; top: 6px; z-index: 5; flex: none; }
+#popover > .pop-x:hover { background: var(--hover); color: var(--accent-text); }
+.bs-x { width: 44px !important; height: 44px !important; border-radius: 50% !important; background: var(--hover-2) !important; color: var(--text) !important; border: 1px solid var(--line-2) !important; z-index: 6; }
+.bs-x svg { width: 20px; height: 20px; }
+.modal.dialog { position: relative; }
+.modal.dialog h2 { padding-right: 52px; }
+.dlg-x, .vc-x { position: absolute; top: 10px; right: 10px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--hover-2); color: var(--text); border: 1px solid var(--line-2); z-index: 2; }
+.vc-box { position: relative; }
+/* wybór godziny – duże przyciski zamiast wpisywania */
+.dp2.tmode .dp2-top, .dp2.tmode .dp2-quick, .dp2.tmode .dp2-head, .dp2.tmode .dp2-sub, .dp2.tmode .dp2-cal, .dp2.tmode .dp2-foot > .dp2-btn { display: none !important; }
+.tp3 { display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 6px; width: 100%; }
+.tp3-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 17px; }
+.tp3-top span { font-size: 22px; font-weight: 800; color: var(--accent-text); }
+.tp3-l { font-size: 13px; font-weight: 700; color: var(--muted); margin-top: 8px; }
+.tp3-h { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.tp3-m { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp3-h button, .tp3-m button { min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line-2); font-size: 16px; font-weight: 600; padding: 0 12px; color: var(--text); background: transparent; }
+.tp3-h button { padding: 0; }
+.tp3-h button:hover, .tp3-m button:hover { background: var(--hover); }
+.tp3-h button.on, .tp3-m button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tp3 .dp2-tb { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.tp3 .dp2-tb .dp2-btn { min-height: 46px; padding: 0 16px; font-size: 15px; }
+.tp3 .dp2-tb .primary { flex: 1; justify-content: center; }
+@media (min-width: 641px) { #popover:has(.dp2.tmode) { width: 380px; } }
+/* priorytety w jednej linii */
+.prio-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.prio-row .ea-chip { min-width: 0; padding: 4px 2px; justify-content: center; gap: 4px; white-space: nowrap; font-size: 13px; }
+.prio-row .ea-chip span { overflow: hidden; text-overflow: ellipsis; }
+html.no-prio .pflag, html.no-prio [data-act="tf-prio"], html.no-prio #popover .menu-row:has([data-p]) { display: none !important; }
+/* proste dodawanie */
+.ea-btns { display: flex; gap: 8px; }
+.ea-btns .btn { min-height: 50px; }
+.ea-btns .ea-go { flex: 1; justify-content: center; }
+.ea .td-more { margin-top: 10px; }
+/* widok Dnia – bez szarego paska postępu */
+.db-prog { display: none !important; }
+/* panel dnia w miesiącu – osoby przesuwane w bok */
+.dd-people { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scroll-snap-type: x proximity; }
+.dd-people::-webkit-scrollbar { display: none; }
+.dd-people > * { flex: none; scroll-snap-align: start; }
+/* Zespół: wygodne przewijanie osób, bez zaznaczania tekstu */
+.team-board { scrollbar-width: auto; scrollbar-color: color-mix(in srgb, var(--text) 35%, transparent) transparent; }
+.team-board::-webkit-scrollbar { height: 14px; }
+.team-board::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 30%, transparent); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+.team-jump { position: sticky; top: 0; z-index: 6; background: var(--bg); flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; padding: 6px 0; align-items: center; }
+.team-jump::-webkit-scrollbar { display: none; }
+.team-jump > * { flex: none; }
+.team-jump .cp-chip.on { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: var(--c); font-weight: 700; }
+.tj-arr { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line-2); background: var(--card, var(--bg)); color: var(--text); position: sticky; z-index: 2; }
+.tj-arr[data-tj="-1"] { left: 0; } .tj-arr[data-tj="1"] { right: 0; }
+@media (max-width: 900px) { .team-board { scroll-snap-type: x mandatory; } .team-board .team-col { scroll-snap-align: start; } }
+.team-board, .team-board *, .db-card, .db-card *, .pl-sec .dd-row, .pl-sec .dd-row * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tp3 .dp2-tb .primary { white-space: nowrap; }
