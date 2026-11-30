@@ -3394,7 +3394,7 @@ async function startAccount(user) {
   } catch (e) { console.warn(e); setSync('offline'); toast('Nie udało się połączyć z serwerem – spróbuję ponownie'); setTimeout(() => { auth.user = null; startAccount(user); }, 15000); }
 }
 async function loadWorkspaces() {
-  const { data, error } = await auth.sb.from('workspaces').select('id, name, invite_code, timezone, created_by').order('created_at');
+  const { data, error } = await auth.sb.from('workspaces').select('id, name, invite_code, timezone, created_by, settings').order('created_at');
   if (error) throw error;
   team.list = data || [];
 }
@@ -4643,7 +4643,7 @@ function planRow(x) {
   const t = x.t, now = nowHM(), live = t.due === todayStr() && t.time && t.time <= now && (t.endTime || t.time) >= now;
   return `<div class="pl-row ${live ? 'live' : ''} ${t.endTime && t.endTime < now && t.due === todayStr() ? 'past' : ''}" style="--c:${itemColor(t)}" data-act="open" data-id="${t.id}">
     <span class="pl-t">${t.time ? `<b>${t.time}</b>${t.endTime ? `<i>${t.endTime}</i>` : ''}` : '<b>cały dzień</b>'}</span><span class="pl-bar"></span>
-    <span class="grow"><span class="pl-title">${live ? '<em class="pl-now">teraz</em>' : ''}${esc(t.title)}</span><span class="pl-meta">${t.location ? `${I.pin} ${esc(t.location)} · ` : ''}${esc(projName(proj(t.projectId)))}</span></span>
+    <span class="grow"><span class="pl-title">${live ? '<em class="pl-now">teraz</em>' : ''}${esc(t.title)}</span><span class="pl-meta">${t.location ? `${I.pin} ${esc(t.location)} · ` : ''}${projOn() ? esc(projName(proj(t.projectId))) : ''}</span></span>
     ${t.assignees.length ? avatars(t.assignees, 22, 4) : ''}</div>`;
 }
 function dayPlan(d, list) {
@@ -5210,7 +5210,7 @@ function myRow(t, o = {}) {
   if (o.date && t.due && !(t.time && t.due === todayStr())) meta.push(`<span class="${late ? 'r' : ''}">${dueLabel(t).label}</span>`);
   if (o.who && t.assignees.length) meta.push(`<span class="my-whos">${avatars(t.assignees, 16, 3)} ${esc(t.assignees.map(firstName).join(', '))}</span>`);
   else if (others.length) meta.push(`<span title="${esc(others.map(memberName).join(', '))}">${others.length > 2 ? `👥 Ty i ${others.length} ${plural(others.length, 'osoba', 'osoby', 'osób')}` : 'razem z: ' + esc(others.map(firstName).join(', '))}</span>`);
-  if (p && !p.isInbox) meta.push(`<span class="my-pj"><i style="--c:${p.color && p.color !== '#808080' ? p.color : '#8f9aa6'}"></i>${esc(p.name)}</span>`);
+  if (p && !p.isInbox && projOn()) meta.push(`<span class="my-pj"><i style="--c:${p.color && p.color !== '#808080' ? p.color : '#8f9aa6'}"></i>${esc(p.name)}</span>`);
   if (t.location) meta.push(`<span>${sz(I.pin, 12)} ${esc(t.location)}</span>`);
   return `<div class="my-row st-${stOf(t)} ${t.completed ? 'done' : ''} ${t.kind === 'event' ? 'is-event' : ''}" data-id="${t.id}" style="--c:${itemColor(t)}">
     ${t.kind === 'event' ? `<span class="my-evt" title="Wydarzenie">${sz(I.calBig, 15)}</span>` : stSlider(t)}
@@ -5350,7 +5350,7 @@ function arRow(t, grp) {
   const meta = [];
   if (sh.time) meta.push(`<span class="ar-tm" title="${fmtDateTime(t.completedAt)}">${sz(I.clock, 12)} ${grp === 'day' ? fmtTime(t.completedAt) : `${parseDate(fmtDate(new Date(t.completedAt))).getDate()} ${PL_MON_SHORT[new Date(t.completedAt).getMonth()]}, ${fmtTime(t.completedAt)}`}</span>`);
   if (sh.who && by && grp !== 'who') meta.push(`<span class="ar-who">${avatar(by, 18)} ${esc(memberName(by))}</span>`);
-  if (sh.proj && p && grp !== 'proj') meta.push(`<span class="my-pj"><i style="--c:${p.color && p.color !== '#808080' ? p.color : '#8f9aa6'}"></i>${esc(projName(p))}</span>`);
+  if (sh.proj && p && grp !== 'proj' && projOn()) meta.push(`<span class="my-pj"><i style="--c:${p.color && p.color !== '#808080' ? p.color : '#8f9aa6'}"></i>${esc(projName(p))}</span>`);
   if (sh.late) meta.push(li ? `<span class="ar-badge ${li.late ? 'r' : 'g'}">${li.label}</span>` : '<span class="ar-badge">bez terminu</span>');
   if (sh.dur && t.createdAt) meta.push(`<span>${sz(I.timer, 12)} ${durLabel(t.completedAt - t.createdAt)}</span>`);
   if (t.parentId && task(t.parentId)) meta.push(`<span>${I.subtask} ${esc(task(t.parentId).title)}</span>`);
@@ -5419,9 +5419,9 @@ function ddRow(x, o = {}) {
   const t = x.t, p = proj(t.projectId), now = nowHM(), td = todayStr();
   const live = t.due === td && t.time && t.time <= now && (t.endTime || addMin(t.time, 30)) > now;
   const meta = [];
-  if (p) meta.push(esc(projName(p)));
+  if (p && projOn()) meta.push(esc(projName(p)));
   if (t.location) meta.push(`${sz(I.pin, 11)} ${esc(t.location)}`);
-  if (o.over && t.due) meta.push(`<span class="r">${dueLabel(t).label}</span>`);
+  if ((o.over || o.date) && t.due) meta.push(`<span class="${t.due < todayStr() && !t.completed ? 'r' : ''}">${dueLabel(t).label}</span>`);
   if (!o.noWho) meta.push(t.assignees.length ? esc(t.assignees.slice(0, 2).map(firstName).join(', ') + (t.assignees.length > 2 ? ` +${t.assignees.length - 2}` : '')) : '<i>nieprzypisane</i>');
   return `<div class="dd-row st-${stOf(t)} ${t.completed ? 'done' : ''} ${live ? 'live' : ''} ${t.kind === 'event' ? 'is-event' : ''}" data-id="${t.id}" style="--c:${itemColor(t)}">
     <span class="dd-t">${t.time && !(t.endDue && t.due !== (o.d || t.due)) ? `<b>${t.time}</b>${t.endTime ? `<i>${t.endTime}</i>` : ''}` : `<b class="na">—</b>`}</span><span class="dd-bar"></span>
@@ -5448,7 +5448,7 @@ function dayDetail(d, o = {}) {
       <button class="icon-btn" data-act="dd-step" data-ctx="${o.ctx}" data-date="${addDays(d, -1)}" title="Poprzedni dzień">${I.left}</button><button class="icon-btn" data-act="dd-step" data-ctx="${o.ctx}" data-date="${addDays(d, 1)}" title="Następny dzień">${I.right}</button>
       ${o.close ? `<button class="icon-btn" data-ds="close" title="Zamknij (Esc)">${I.x}</button>` : ''}</div>
     <div class="dd-stats"><span><b>${tk.length}</b> ${plural(tk.length, 'zadanie', 'zadania', 'zadań')}</span><span><b>${evN}</b> ${plural(evN, 'spotkanie', 'spotkania', 'spotkań')}</span>${doneN ? `<span class="g"><b>${doneN}</b> ukończone</span>` : ''}${over.length ? `<span class="r"><b>${over.length}</b> zaległe</span>` : ''}</div>
-    ${ppl.length ? `<div class="dd-people">${ppl.map(([u, n]) => `<button class="dd-p" data-act="dd-who" data-uid="${u}" title="Pokaż tylko: ${esc(memberName(u))}">${avatar(u, 22)}<span>${esc(firstName(u))}</span><b>${n}</b></button>`).join('')}${free.length && ppl.length ? `<span class="dd-free" title="${esc(free.map(memberName).join(', '))}">wolni: ${free.length}</span>` : ''}</div>` : ''}
+    ${ppl.length ? `<div class="dd-people"><button class="dd-p all ${(state.settings.who || 'me') === 'all' ? 'on' : ''}" data-act="set-who" data-w="all">${sz(I.team, 17)}<span>Cały zespół</span></button><button class="dd-p all ${(state.settings.who || 'me') === 'me' ? 'on' : ''}" data-act="set-who" data-w="me">${avatar(me(), 22)}<span>Moje</span></button>${ppl.map(([u, n]) => `<button class="dd-p" data-act="dd-who" data-uid="${u}" title="Pokaż tylko: ${esc(memberName(u))}">${avatar(u, 22)}<span>${esc(firstName(u))}</span><b>${n}</b></button>`).join('')}${free.length && ppl.length ? `<span class="dd-free" title="${esc(free.map(memberName).join(', '))}">wolni: ${free.length}</span>` : ''}</div>` : ''}
     <div class="dd-sec"><h4>${sz(I.clock, 14)} Harmonogram</h4>${timed.length ? timed.map(x => ddRow(x, { d })).join('') : '<div class="dd-empty">Brak spotkań i zadań z godziną.</div>'}</div>
     ${untimed.length ? `<div class="dd-sec"><h4>${sz(I.tasks, 14)} W ciągu dnia</h4>${untimed.map(x => ddRow(x, { d })).join('')}</div>` : ''}
     ${over.length ? `<div class="dd-sec"><h4 class="red-h">Zaległe z poprzednich dni</h4>${over.slice(0, 6).map(t => ddRow({ t }, { over: true })).join('')}${over.length > 6 ? `<div class="dd-empty">…i ${over.length - 6} więcej</div>` : ''}</div>` : ''}
@@ -5525,9 +5525,10 @@ function renderDayBoard(d) {
   const busy = [], free = [];
   us.forEach(u => {
     const list = calTasks(d, u), over = d === td ? state.tasks.filter(t => !t.completed && t.kind !== 'event' && t.due && t.due < td && t.assignees.includes(u)).sort(byDue) : [];
-    (list.length || over.length ? busy : free).push({ u, list, over });
+    const g = u === me() ? ev.filter(e => e.scope === 'personal') : [];
+    (list.length || over.length || g.length ? busy : free).push({ u, list, over, g });
   });
-  const card = ({ u, list, over }) => {
+  const card = ({ u, list, over, g }) => {
     const tk = list.filter(t => t.kind !== 'event'), dn = tk.filter(t => t.completed).length, evN = list.length - tk.length;
     const timedL = list.filter(t => t.time && !(t.endDue && t.due !== d)).sort((a, b) => a.time.localeCompare(b.time)), rest = list.filter(t => !timedL.includes(t));
     const pc = tk.length ? Math.round(dn / tk.length * 100) : 0;
@@ -5535,13 +5536,13 @@ function renderDayBoard(d) {
       <div class="db-h"><button class="tc-who" data-act="person" data-uid="${u}">${avatar(u, 34)}<div class="grow"><b>${esc(memberName(u))}${u === me() ? ' <span class="muted small">(Ty)</span>' : ''}</b><span>${tk.length} ${plural(tk.length, 'zadanie', 'zadania', 'zadań')} · ${evN} ${plural(evN, 'spotkanie', 'spotkania', 'spotkań')}${over.length ? ` · <b class="r">${over.length} zaległe</b>` : ''}</span></div></button>
         <button class="icon-btn" data-act="quick-add-for" data-uid="${u}" title="Dodaj zadanie dla ${esc(firstName(u))}">${I.plus}</button></div>
       ${tk.length ? `<div class="db-prog"><i style="width:${pc}%"></i></div>` : ''}
-      ${timedL.map(t => ddRow({ t }, { noWho: true, d })).join('')}${rest.map(t => ddRow({ t }, { noWho: true, d })).join('')}
+      ${[...timedL.map(t => ({ t, k: t.time })), ...(g || []).map(e => ({ e, k: e.time && !e.allDay ? e.time : '' }))].sort((a, b) => (a.k || '99').localeCompare(b.k || '99')).map(x => ddRow(x, { noWho: true, d })).join('')}${rest.map(t => ddRow({ t }, { noWho: true, d })).join('')}
       ${over.length ? `<div class="db-over">${over.slice(0, 4).map(t => ddRow({ t }, { noWho: true, over: true })).join('')}${over.length > 4 ? `<div class="dd-empty">…i ${over.length - 4} więcej zaległych</div>` : ''}</div>` : ''}</section>`;
   };
   const none = w === 'all' || w === 'none' ? ts.filter(t => !t.assignees.length) : [];
+  const evTeam = w === 'all' || w === 'none' ? ev.filter(e => e.scope !== 'personal') : [];
   html += `<div class="db-grid">${busy.map(card).join('')}
-    ${none.length ? `<section class="db-card un" data-drop="person" data-uid="_none"><div class="db-h"><span class="av none" style="--s:34px">?</span><div class="grow"><b>Nieprzypisane</b><span>przeciągnij na osobę lub kliknij awatar w wierszu</span></div></div>${none.map(t => ddRow({ t }, { noWho: true, d })).join('')}</section>` : ''}
-    ${ev.length && w !== 'none' ? `<section class="db-card g"><div class="db-h"><span class="db-gi">${I.google}</span><div class="grow"><b>Kalendarze Google</b><span>${ev.length} ${plural(ev.length, 'wydarzenie', 'wydarzenia', 'wydarzeń')}</span></div></div>${ev.map(e => ddRow({ e })).join('')}</section>` : ''}</div>`;
+    ${none.length || evTeam.length ? `<section class="db-card un" data-drop="person" data-uid="_none"><div class="db-h"><span class="av none" style="--s:34px">?</span><div class="grow"><b>Wspólne i nieprzypisane</b><span>spotkania całego zespołu i zadania bez osoby</span></div></div>${evTeam.map(e => ddRow({ e })).join('')}${none.map(t => ddRow({ t }, { noWho: true, d })).join('')}</section>` : ''}</div>`;
   if (free.length) html += `<div class="db-free"><span class="muted">Bez planów tego dnia:</span>${free.map(({ u }) => `<button class="dd-p" data-act="quick-add-for" data-uid="${u}" title="Dodaj zadanie dla ${esc(firstName(u))}">${avatar(u, 22)}<span>${esc(firstName(u))}</span>${sz(I.plus, 13)}</button>`).join('')}</div>`;
   if (!busy.length && !none.length && !ev.length) html += emptyState('Pusty dzień', 'Nikt nie ma tego dnia zaplanowanych zadań ani spotkań.');
   return html;
@@ -5662,7 +5663,6 @@ function viewPrefsHtml() {
       + prefRow('Osoby', 'Kółka z inicjałami przypisanych osób', swBtn(s.rowAvatars !== false, 'rowAvatars'))
       + prefRow('Opis zadania', 'Pierwsza linia opisu pod tytułem', swBtn(s.showDesc !== false, 'showDesc'))
 )
-    + sec(2, `${sz(I.person, 17)} Ekran „Moje”`, `<p class="pf-p">Wybierz, które części widzisz na swoim ekranie.</p>${MY_SECS.map(([k, l]) => prefRow(l, '', `<button class="switch ${hid.includes(k) ? '' : 'on'}" data-act="my-sec" data-v="${k}" role="switch" aria-checked="${!hid.includes(k)}"><i></i></button>`)).join('')}`, 'pf-my')
     + sec(3, `${sz(I.calMonth, 17)} Kalendarz`, prefRow('Zakres godzin', 'Widok tygodnia i zespołu pokazuje tylko te godziny', `<div class="rg-inline">${stepper('calStartHour', s.calStartHour ?? 7, 1, '', ':00')}<span>–</span>${stepper('calEndHour', s.calEndHour ?? 20, 1, '', ':00')}</div>`)
       + prefRow('Cała doba', 'Ignoruj zakres i pokazuj 0:00–24:00', swBtn(!!s.calFullDay, 'calFullDay'))
       + prefRow('Tylko dni robocze', 'Widok tygodnia bez soboty i niedzieli', swBtn(!!s.calWork, 'calWork'))
@@ -5763,7 +5763,7 @@ function dateChipsHtml(cur, attr) {
   const ch = dateChoices(), known = ch.some(c => c[0] === cur);
   return ch.map(([v, l]) => `<button type="button" class="ea-chip ${cur === v ? 'on' : ''}" ${attr}="${v}">${l}<small>${parseDate(v).getDate()} ${PL_MON_SHORT[parseDate(v).getMonth()]}</small></button>`).join('')
     + `<button type="button" class="ea-chip ${!cur ? 'on' : ''}" ${attr}="">Bez terminu</button>`
-    + `<label class="ea-chip pick ${cur && !known ? 'on' : ''}">${sz(I.calMonth, 15)} ${cur && !known ? dateLabelShort(cur) : 'Inna data'}<input type="date" ${attr}-in value="${cur && !known ? cur : ''}"></label>`;
+    + `<button type="button" class="ea-chip pick ${cur && !known ? 'on' : ''}" data-dpick data-cur="${cur || ''}|">${sz(I.calMonth, 15)} ${cur && !known ? dateLabelShort(cur) : 'Inna data'}</button><input type="hidden" data-dt-in>`;
 }
 function peopleChipsHtml(sel, attr) {
   const us = [me(), ...team.members.map(m => m.user_id).filter(u => u !== me())];
@@ -5790,7 +5790,7 @@ function easyAdd(d = {}) {
       <div class="ea-l">Kiedy? <span>${dateLabelShort(st.due)}</span></div><div class="ea-chips">${dateChipsHtml(st.due, 'data-d')}</div>
       ${st.due ? `<div class="ea-l">O której? <span>${st.time ? (ev && st.endTime ? `${st.time}–${st.endTime}` : st.time) : 'dowolnie w ciągu dnia'}</span></div>
       <div class="ea-chips">${[['', 'Bez godziny'], ['09:00', '9:00'], ['12:00', '12:00'], ['15:00', '15:00']].map(([v, l]) => `<button type="button" class="ea-chip ${(st.time || '') === v ? 'on' : ''}" data-t="${v}">${l}</button>`).join('')}
-        <label class="ea-chip pick ${st.time && !['09:00', '12:00', '15:00'].includes(st.time) ? 'on' : ''}">${sz(I.clock, 15)} ${st.time && !['09:00', '12:00', '15:00'].includes(st.time) ? st.time : 'Inna'}<input type="time" data-t-in value="${st.time || ''}" step="300"></label></div>
+        <button type="button" class="ea-chip pick ${st.time && !['09:00', '12:00', '15:00'].includes(st.time) ? 'on' : ''}" data-dpick data-cur="${st.due || ''}|${st.time || ''}">${sz(I.clock, 15)} ${st.time && !['09:00', '12:00', '15:00'].includes(st.time) ? st.time : 'Inna godzina'}</button><input type="hidden" data-dt-in></div>
       ${ev && st.time ? `<div class="ea-l">Jak długo?</div><div class="ea-chips">${[[30, '30 min'], [60, '1 godz.'], [90, '1,5 godz.'], [120, '2 godz.']].map(([m, l]) => `<button type="button" class="ea-chip ${dur() === m ? 'on' : ''}" data-dur="${m}">${l}</button>`).join('')}</div>` : ''}` : ''}
       <div class="ea-row"><button type="button" class="ea-flag ${st.prio === 1 ? 'on' : ''}" data-prio>${flagIcon(st.prio === 1 ? 1 : 4, 16)} ${st.prio === 1 ? 'Pilne!' : 'Oznacz jako pilne'}</button>
         <label class="ea-proj">${sz(I.folder, 15)}<select data-pj aria-label="Projekt">${[proj('inbox'), ...userProjects()].filter(Boolean).map(p => `<option value="${p.id}" ${st.projectId === p.id ? 'selected' : ''}>${esc(p.isInbox ? 'Bez projektu' : p.name)}</option>`).join('')}</select></label></div>
@@ -5811,6 +5811,7 @@ function easyAdd(d = {}) {
   f.addEventListener('input', e => { if (e.target.matches('.ea-title')) preview(); });
   f.addEventListener('keydown', e => { if (e.target.matches('.ea-title') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
   f.addEventListener('change', e => {
+    if (e.target.matches('[data-dt-in]')) { const [dd, tt] = e.target.value.split('|'); st.due = dd || null; if (tt) { const d0 = dur() || (st.kind === 'event' ? 60 : 0); st.time = tt; st.endTime = d0 ? addMin(tt, d0) : null; } else if (!dd) { st.time = st.endTime = null; } draw(); return; }
     if (e.target.matches('[data-d-in]') && e.target.value) { st.due = e.target.value; draw(); }
     if (e.target.matches('[data-t-in]') && e.target.value) { const d0 = dur() || (st.kind === 'event' ? 60 : 0); st.time = e.target.value; st.endTime = d0 ? addMin(st.time, d0) : null; draw(); }
     if (e.target.matches('[data-pj]')) { st.projectId = e.target.value; st.sectionId = null; }
@@ -5843,7 +5844,7 @@ function easyAdd(d = {}) {
     const due = r.due || st.due, time = r.time || (due ? st.time : null);
     let endTime = r.endTime || (time === st.time ? st.endTime : null);
     if (st.kind === 'event' && time && !endTime) endTime = addMin(time, 60);
-    const t = newTask({ title: r.title || raw, kind: st.kind, projectId: r.projectId || st.projectId, sectionId: r.projectId ? r.sectionId || null : st.sectionId, parentId: st.parentId,
+    const t = newTask({ title: r.title || raw, kind: st.kind, projectId: (projOn() && r.projectId) || st.projectId, sectionId: projOn() && r.projectId ? r.sectionId || null : st.sectionId, parentId: st.parentId,
       priority: r.priority && r.priority < 4 ? r.priority : st.prio, due, time, endTime, recurring: r.recurring || null, labels: [...new Set([...st.labels, ...labels])], order: nextOrder(),
       assignees: r.assignees.length ? r.assignees : st.who });
     if (r.endDue) t.endDue = r.endDue;
@@ -6024,7 +6025,7 @@ renderTasks = function () {
   const cnt = { today: (showT ? over.length + today.length : 0) + (showE ? evToday.length : 0), upcoming: (showT ? upT.length : 0) + (showE ? upE.length : 0), all: (showT ? tasks.length : 0) + (showE ? evs.filter(t => t.due && t.due >= td && t.due <= end14).length : 0) };
   const R = (t, o = {}) => taskRow(t, Object.assign({ showProject: true }, o));
   const grp = (title, inner, n, right = '', attrs = '') => `<div class="group" ${attrs}><div class="group-head"><h3>${title}</h3><span class="count">${n || ''}</span>${right}</div>${inner}</div>`;
-  const plan = list => `<div class="pl-list">${list.map(planRow).join('')}</div>`;
+  const plan = list => `<div class="dd-list">${list.map(x => ddRow(x, { d: x.t?.due })).join('')}</div>`;
   let html = header(whoTitle(), { icon: sz(I.tasks, 24), iconCls: 'tile', barTitle: 'Zadania',
     sub: `${dateLong(td)}${showT && over.length ? ` · <b class="hm-red">${over.length} po terminie</b>` : ''}`,
     after: `<div class="tabs-big" role="tablist">${TASK_TABS.map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" data-act="task-tab" data-t="${k}">${l}${cnt[k] ? `<span>${cnt[k]}</span>` : ''}</button>`).join('')}</div>
@@ -6036,7 +6037,7 @@ renderTasks = function () {
     if (showT) body += grp('Zadania na dziś', (today.length ? today.map(t => R(t, { hideToday: true })).join('') : '<div class="muted small pad">Brak zadań na dziś.</div>') + hang.map(t => R(t, { hideToday: true, noDrag: true })).join('') + addTaskButton('today', { due: td }), today.length, hang.length ? `<span class="muted small hang-n">✓ ${hang.length} ukończone</span>` : '', `data-drop="day" data-date="${td}"`);
   } else if (tab === 'upcoming') {
     for (let i = 1; i <= 14; i++) {
-      const d = addDays(td, i), tk = showT ? tasks.filter(t => t.due === d).sort(byDue) : [], pe = showE ? dayPlan(d, evs.filter(t => t.due === d).sort(byDue)) : [];
+      const d = addDays(td, i), tk = showT ? [...tasks.filter(t => t.due === d).sort(byDue), ...keptDone(t => t.due === d && whoOk(t))] : [], pe = showE ? dayPlan(d, evs.filter(t => t.due === d).sort(byDue)) : [];
       if (!tk.length && !pe.length) continue;
       body += `<div class="group day-group ${dow(d) === 1 ? 'week-start' : ''}" data-drop="day" data-date="${d}"><div class="group-head"><h3>${dayHead(d)}</h3><span class="count">${tk.length + pe.length}</span></div>
         ${pe.length ? `<div class="up-sub">Spotkania</div>${plan(pe)}` : ''}${tk.length ? `${pe.length ? '<div class="up-sub">Zadania</div>' : ''}${tk.map(t => R(t, { hideToday: true })).join('')}` : ''}</div>`;
@@ -6051,7 +6052,7 @@ renderTasks = function () {
     }
     if (showE) {
       const list = evs.filter(t => t.due && (t.endDue || t.due) >= td && t.due <= end14).sort(byDue);
-      body += grp('Spotkania – najbliższe 14 dni', list.length ? `<div class="pl-list">${list.map(t => `<div class="pl-day">${dayHead(t.due < td ? td : t.due)}</div>` + planRow({ t })).join('')}</div>` : '<div class="muted small pad">Brak zaplanowanych spotkań.</div>', list.length);
+      body += grp('Spotkania – najbliższe 14 dni', list.length ? `<div class="dd-list">${list.map(t => `<div class="pl-day">${dayHead(t.due < td ? td : t.due)}</div>` + ddRow({ t }, { d: t.due })).join('')}</div>` : '<div class="muted small pad">Brak zaplanowanych spotkań.</div>', list.length);
     }
   }
   html += body || emptyState(kv === 'events' ? 'Brak spotkań' : 'Nic tu nie ma', 'Dodaj coś przyciskiem „+ Nowe zadanie” albo zmień filtr osób.');
@@ -6286,7 +6287,7 @@ renderMy = function () {
   const over = tasks.filter(t => t.due && t.due < td).sort(byDue);
   const prog = tasks.filter(t => stOf(t) === 1 && (!t.due || t.due > end));
   const sortDay = (a, b) => (a.k || '99:99').localeCompare(b.k || '99:99');
-  const dayList = d => [...items.filter(t => on(t, d) && !(t.due < td && t.kind !== 'event')).map(t => ({ t, k: t.time || '' })), ...gcalEventsOn(d, 'gcalToday').map(e => ({ e, k: e.time && !e.allDay ? e.time : '' }))].sort(sortDay);
+  const dayList = d => [...items.filter(t => on(t, d) && !(t.due < td && t.kind !== 'event')).map(t => ({ t, k: t.time || '' })), ...(d > td ? keptDone(t => t.due === d && mineF(t)).map(t => ({ t, k: t.time || '' })) : []), ...gcalEventsOn(d, 'gcalToday').map(e => ({ e, k: e.time && !e.allDay ? e.time : '' }))].sort(sortDay);
   const hang = keptDone(t => (t.assignees.includes(u) || t.completedBy === u) || (w !== 'me' && whoOk(t)));
   const row = x => ddRow(x, { d: x.t?.due, noWho: w === 'me' && x.t && x.t.assignees.length <= 1 });
   const head = (title, sub, n, cls, add) => `<div class="pl-h ${cls || ''}"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}${n ? `<em>${n}</em>` : ''}${add !== undefined ? `<button class="pl-add" data-act="mp-add" data-due="${add}" aria-label="Dodaj">${sz(I.plus, 18)}</button>` : ''}</div>`;
@@ -6335,7 +6336,7 @@ renderSidebar = function () {
   const td = todayStr(), v = ui.view, sbEl = $('#sidebar');
   const mineToday = state.tasks.filter(t => !t.completed && t.kind !== 'event' && t.assignees.includes(me()) && t.due && t.due <= td).length;
   const cur = ['project', 'inbox'].includes(v.type) ? 'projects' : v.type === 'person' ? 'team' : v.type;
-  const nav = MAIN_NAV.filter(([k]) => k !== 'reports' || isAdmin() || DEMO);
+  const nav = MAIN_NAV.filter(([k]) => navAllowed(k));
   sbEl.innerHTML = `<div class="sb-top"><button class="user" data-act="user-menu" title="Konto">${avatar(me(), 30)}<span>${esc(state.settings.userName || memberName(me()) || 'Ja')}${team.ws ? `<small class="ws-name">${esc(team.ws.name)}${isAdmin() ? ' · administrator' : ''}</small>` : ''}</span>${I.chevronDown}</button>
       <div class="sb-tools"><button class="icon-btn" data-act="notifications" title="Powiadomienia" data-tour="bell">${I.bell}</button><button class="icon-btn" data-act="toggle-sidebar" title="Zwiń menu">${I.sidebar}</button></div></div>
     <button class="sb-add" data-act="quick-add" data-tour="add">${sz(I.plus, 18)}<span>Nowe zadanie</span></button>
@@ -6482,6 +6483,231 @@ renderMain = function () {
   v6RenderMain();
   ensureSearchBtn();
   if (ui.view.type === 'calendar' && !$('.cal-legend')) $('#main .cal-bar')?.insertAdjacentHTML('afterend', calLegend());
+};
+
+// ================================================================
+//  v8 – suwak tylko na dotknięcie, historia zmian, prostsze szczegóły,
+//  przekazywanie zadań przytrzymaniem, funkcje włączane przez właściciela
+// ================================================================
+const wsSet = () => team.ws?.settings || {};
+const projOn = () => !!wsSet().projects;
+function navAllowed(k) {
+  if (k === 'projects') return projOn();
+  if (k === 'reports') return isOwner() || (isAdmin() && wsSet().reportsAdmins !== false);
+  return true;
+}
+
+// ---------- suwak statusu: tylko dotknięcie (bez przesuwania) – kolejno: nie zaczęte → w trakcie → ukończone → nie zaczęte ----------
+['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'touchstart'].forEach(ev => addEventListener(ev, e => { if (e.target.closest?.('.st3')) e.stopImmediatePropagation(); }, true));
+addEventListener('click', e => {
+  const b = e.target.closest?.('.st3'); if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const t = task(b.dataset.id); if (!t) return;
+  navigator.vibrate?.(10);
+  setStatus(t.id, (stOf(t) + 1) % 3);
+}, true);
+
+// ---------- historia zmian zadania ----------
+function addLog(t, x) { if (!t || !x) return; (t.log = t.log || []).push({ at: Date.now(), by: me(), x }); if (t.log.length > 60) t.log.splice(0, t.log.length - 60); }
+const v1SetStatus = setStatus;
+setStatus = function (id, s) { const t = task(id); if (t && stOf(t) !== s) addLog(t, 'Status: ' + ST_LABEL[s]); ui.inStatus = true; try { v1SetStatus(id, s); } finally { ui.inStatus = false; } };
+const v1ToggleTask = toggleTask;
+toggleTask = function (id) { const t = task(id); if (t && !ui.inStatus) addLog(t, t.completed ? 'Przywrócono (nie zaczęte)' : 'Status: ' + ST_LABEL[2]); return v1ToggleTask(id); };
+function historyHtml(t) {
+  const ev = [];
+  if (t.createdAt) ev.push({ at: t.createdAt, by: t.createdBy, x: t.kind === 'event' ? 'Utworzono spotkanie' : 'Utworzono zadanie' });
+  (t.log || []).forEach(l => ev.push(l));
+  t.comments.forEach(c => ev.push({ at: c.at, by: c.by, x: 'Komentarz: „' + (c.text.length > 60 ? c.text.slice(0, 59) + '…' : c.text) + '”' }));
+  if (t.completed && t.completedAt && !(t.log || []).some(l => Math.abs(l.at - t.completedAt) < 5000)) ev.push({ at: t.completedAt, by: t.completedBy, x: 'Status: ' + ST_LABEL[2] });
+  if (t.statusAt && t.statusBy && !(t.log || []).some(l => Math.abs(l.at - t.statusAt) < 5000)) ev.push({ at: t.statusAt, by: t.statusBy, x: 'Status: ' + ST_LABEL[stOf(t) === 2 ? 1 : stOf(t)] });
+  ev.sort((a, b) => b.at - a.at);
+  const who = u => u && member(u) ? `${avatar(u, 26)}<b>${esc(u === me() ? 'Ty' : firstName(u))}</b>` : '<b>Ktoś</b>';
+  return ev.length ? ev.map(e => `<div class="hi-row">${who(e.by)}<span class="grow">${esc(e.x)}</span><small>${fmtDateTime(e.at)}</small></div>`).join('') : '<div class="muted small">Brak historii.</div>';
+}
+
+// ---------- wybór daty i godziny jak w Todoist (kalendarz z szybkimi opcjami) ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-dpick]'); if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const inp = b.parentElement.querySelector('[data-dt-in]'), [due, time] = (b.dataset.cur || '|').split('|');
+  datePicker(b, { due: due || null, time: time || null }, v => { if (!inp) return; inp.value = (v.due || '') + '|' + (v.time || ''); inp.dispatchEvent(new Event('change', { bubbles: true })); });
+}, true);
+const whenText = t => { if (!t.due) return 'Bez terminu'; const d = parseDate(t.due); return `${relDay(t.due) || cap(PL_DAYS[d.getDay()])}, ${d.getDate()} ${monthGen(t.due)}${t.time ? ' · ' + timeRange(t) : ''}`; };
+
+// ---------- SZCZEGÓŁY ZADANIA / SPOTKANIA (wersja uproszczona) ----------
+taskDetail = function (id, focus) {
+  const t = task(id); if (!t) return;
+  const el = bsOpen('<div class="td"></div>', 'td-sheet'), box = $('.td', el), panel = $('.bs-panel', el);
+  let more = false;
+  const apply = (fn, msg, log) => { const snap = snapshot(); fn(); addLog(t, log || msg); ui.quiet = true; commit(); draw(); if (msg) toast(msg, snap); };
+  const row = (attrs, ic, label, value, cls = '') => `<button type="button" class="td-row ${cls}" ${attrs}><span class="td-ic">${ic}</span><span class="td-l">${label}</span><span class="td-v">${value}</span>${sz(I.right, 16)}</button>`;
+  const draw = () => {
+    if (!task(id)) { bsClose(); return; }
+    const sc = panel.scrollTop, ev = t.kind === 'event', s = stOf(t), pers = ev && t.cal === 'personal', p = proj(t.projectId);
+    const durM = t.time && t.endTime ? hmMin(t.endTime) - hmMin(t.time) : 0, late = t.due && t.due < todayStr() && !t.completed;
+    box.innerHTML = `<div class="td-top"><span class="td-kind k-${ev ? (pers ? 'personal' : 'work') : 'task'}">${ev ? (pers ? 'Spotkanie prywatne' : 'Spotkanie – praca') : 'Zadanie'}</span>${projOn() && p && !p.isInbox ? `<span class="td-proj">${esc(p.name)}</span>` : ''}</div>
+      <textarea class="td-title" rows="2" maxlength="300" aria-label="Nazwa">${esc(t.title)}</textarea>
+      ${ev ? '' : `<div class="ts-st">${ST_LABEL.map((l, i) => `<button class="s${i} ${s === i ? 'on' : ''}" data-st="${i}"><i></i>${l}</button>`).join('')}</div>`}
+      <div class="td-box">
+        ${row(`data-dpick data-cur="${t.due || ''}|${t.time || ''}"`, sz(I.calMonth, 20), 'Kiedy', `<b class="${late ? 'r' : ''}">${whenText(t)}</b>`)}<input type="hidden" data-dt-in>
+        <div class="td-quick">${[[todayStr(), 'Dziś'], [addDays(todayStr(), 1), 'Jutro'], [addDays(todayStr(), 7), 'Za tydzień'], ['', 'Bez terminu']].map(([v, l]) => `<button type="button" class="ea-chip sm ${(t.due || '') === v ? 'on' : ''}" data-d="${v}">${l}</button>`).join('')}</div>
+        ${ev && t.time ? row('data-durmenu', sz(I.timer, 20), 'Czas trwania', `<b>${durM ? durLabel(durM * 6e4) : '–'}</b>`) : ''}
+        ${row('data-remmenu', sz(I.bell, 20), 'Przypomnienie', `<b>${remindText(t)}</b>`)}
+      </div>
+      ${ev ? `<div class="ea-l">Kalendarz</div>${calChooserHtml(t.cal)}` : ''}
+      ${!pers && team.members.length ? `<div class="ea-l">${ev ? 'Kto bierze udział?' : 'Kto to robi?'} <span>dotknij, aby dodać lub zabrać</span></div><div class="ea-people">${peopleChipsHtml(t.assignees, 'data-u')}</div>` : ''}
+      ${ev ? `<div class="ea-l">Gdzie?</div><input class="td-in" data-f="location" value="${esc(t.location || '')}" placeholder="np. Sala 2, Google Meet, adres">` : ''}
+      <div class="ea-l">Opis</div><textarea class="td-in td-desc" data-f="description" rows="3" placeholder="Dodatkowe informacje…">${esc(t.description || '')}</textarea>
+      <div class="ea-l">Komentarze <span>${t.comments.length || ''}</span></div>
+      <div class="td-coms">${t.comments.map(c => `<div class="td-com">${avatar(c.by, 32)}<div class="grow"><div><b>${esc(firstName(c.by))}</b> <span class="muted small">${fmtDateTime(c.at)}</span></div><p>${esc(c.text)}</p></div></div>`).join('') || '<div class="muted small td-none">Jeszcze nikt nic nie napisał.</div>'}</div>
+      <form class="td-cform"><input class="td-cin" placeholder="Napisz komentarz…" enterkeyhint="send"><button class="btn primary" type="submit">Wyślij</button></form>
+      <button type="button" class="td-more ${more ? 'open' : ''}" data-more>Więcej opcji ${sz(I.chevronDown, 16)}</button>
+      ${more ? `<div class="td-moreb">
+        ${ev ? '' : `<div class="ea-l">Priorytet</div><div class="ea-chips">${[[1, 'Pilne'], [2, 'Wysoki'], [3, 'Średni'], [4, 'Zwykły']].map(([v, l]) => `<button type="button" class="ea-chip sm ${t.priority === v ? 'on' : ''}" data-prio="${v}">${flagIcon(v, 14)} ${l}</button>`).join('')}</div>`}
+        ${projOn() ? `<div class="ea-l">Projekt</div><label class="ea-proj">${sz(I.folder, 15)}<select data-pj>${[proj('inbox'), ...userProjects()].filter(Boolean).map(x => `<option value="${x.id}" ${t.projectId === x.id ? 'selected' : ''}>${esc(x.isInbox ? 'Bez projektu' : x.name)}</option>`).join('')}</select></label>` : ''}
+        <div class="ea-l">Historia zmian <span>kto, co i kiedy</span></div><div class="hi-list">${historyHtml(t)}</div>
+        <div class="ts-btns"><button class="btn danger-ghost" data-del>${sz(I.trash, 16)} Usuń ${ev ? 'spotkanie' : 'zadanie'}</button></div></div>` : ''}`;
+    panel.scrollTop = sc;
+  };
+  draw();
+  if (focus === 'who') setTimeout(() => $('.ea-people', box)?.scrollIntoView({ block: 'center' }), 60);
+  box.addEventListener('change', e => {
+    const x = e.target;
+    if (x.matches('.td-title')) { const v = x.value.trim(); if (v && v !== t.title) apply(() => { t.title = v; }, null, 'Zmieniono nazwę'); }
+    else if (x.matches('[data-f]')) apply(() => { t[x.dataset.f] = x.value.trim(); }, null, x.dataset.f === 'location' ? 'Zmieniono miejsce' : 'Zmieniono opis');
+    else if (x.matches('[data-dt-in]')) { const [dd, tt] = x.value.split('|'); apply(() => { const d0 = t.time && t.endTime ? hmMin(t.endTime) - hmMin(t.time) : (t.kind === 'event' ? 60 : 0); t.due = dd || null; t.time = dd ? (tt || null) : null; t.endTime = t.time && d0 ? addMin(t.time, d0) : null; if (t.endDue && (!t.due || t.endDue < t.due)) t.endDue = null; }, null, 'Termin: ' + (dd ? whenText({ due: dd, time: tt || null }) : 'bez terminu')); }
+    else if (x.matches('[data-pj]')) apply(() => { t.projectId = x.value; t.sectionId = null; }, null, 'Projekt: ' + projName(proj(x.value)));
+  });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.type === 'submit' || 'dpick' in b.dataset) return; const ds = b.dataset;
+    if (ds.st) { setStatus(t.id, +ds.st); draw(); }
+    else if (ds.cal) apply(() => { t.cal = ds.cal; if (ds.cal === 'personal') { t.owner = me(); t.assignees = [me()]; } else t.owner = null; }, ds.cal === 'personal' ? 'Przeniesiono do kalendarza prywatnego' : 'Przeniesiono do kalendarza pracy', 'Kalendarz: ' + (ds.cal === 'personal' ? 'prywatny' : 'praca'));
+    else if ('d' in ds) apply(() => { t.due = ds.d || null; if (!t.due) { t.time = t.endTime = t.endDue = null; } else if (t.endDue && t.endDue < t.due) t.endDue = null; }, ds.d ? `Przeniesiono na ${dateLabelShort(ds.d)}` : 'Usunięto termin', 'Termin: ' + (ds.d ? whenText({ due: ds.d, time: t.time }) : 'bez terminu'));
+    else if (ds.u) { const had = t.assignees.includes(ds.u), nm = ds.u === me() ? 'Ty' : firstName(ds.u); apply(() => { t.assignees = had ? t.assignees.filter(x => x !== ds.u) : [...t.assignees, ds.u]; }, had ? `${nm} – zabrano` : `Przypisano: ${nm}${ds.u !== me() ? ' (dostanie powiadomienie)' : ''}`, (had ? 'Zabrano: ' : 'Przypisano: ') + memberName(ds.u)); }
+    else if ('prio' in ds) apply(() => { t.priority = +ds.prio; }, null, 'Priorytet: ' + b.textContent.trim());
+    else if ('more' in ds) { more = !more; draw(); if (more) setTimeout(() => $('.td-moreb', box)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30); }
+    else if ('del' in ds) { bsClose(true); deleteTask(t); }
+    else if ('remmenu' in ds) {
+      const pickAt = () => datePicker(b, { due: t.remindAt ? t.remindAt.slice(0, 10) : t.due || todayStr(), time: t.remindAt ? t.remindAt.slice(11, 16) : '09:00' }, v => { if (v.due) apply(() => { t.remindAt = `${v.due}T${v.time || '09:00'}`; }, null, 'Przypomnienie: ' + remindText({ remindAt: `${v.due}T${v.time || '09:00'}` })); });
+      const items = t.due && t.time ? REMIND_CH.map(([v, l]) => ({ label: l, icon: !t.remindAt && (t.remind ?? 10) === v ? I.checkSmall : '<span style="width:16px"></span>', fn: () => apply(() => { t.remind = v; t.remindAt = null; }, null, 'Przypomnienie: ' + l) }))
+        : [{ label: 'Bez przypomnienia', fn: () => apply(() => { t.remindAt = null; t.remind = -1; }, null, 'Przypomnienie: brak') }, { label: 'Dziś o 9:00', fn: () => apply(() => { t.remindAt = todayStr() + 'T09:00'; }, null, 'Przypomnienie: dziś 9:00') }, { label: 'Jutro o 9:00', fn: () => apply(() => { t.remindAt = addDays(todayStr(), 1) + 'T09:00'; }, null, 'Przypomnienie: jutro 9:00') }];
+      items.push('-', { icon: sz(I.calMonth, 16), label: 'Wybierz dzień i godzinę…', fn: () => setTimeout(pickAt, 50) });
+      menu(b, items);
+    }
+    else if ('durmenu' in ds) menu(b, [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 godz.'], [90, '1,5 godz.'], [120, '2 godz.'], [180, '3 godz.']].map(([m, l]) => ({ label: l, fn: () => apply(() => { t.endTime = addMin(t.time, m); }, null, 'Czas trwania: ' + l) })));
+  });
+  box.addEventListener('submit', e => {
+    e.preventDefault(); const i = $('.td-cin', box), v = i.value.trim(); if (!v) return;
+    t.comments.push({ id: uid(), by: me(), text: v, at: Date.now() }); ui.quiet = true; commit(); draw();
+    $('.td-coms', box)?.lastElementChild?.scrollIntoView({ block: 'nearest' }); $('.td-cin', box)?.focus();
+  });
+};
+
+// ---------- Zadania: zadania wyglądają tak samo jak spotkania ----------
+const v6TaskRowB = taskRow;
+taskRow = function (t, o = {}) {
+  if (ui.ddRows && !o.asActive && !o.nested && !ui.modal) return ddRow({ t }, { d: t.due, date: !o.hideToday, noWho: !!o.exceptUid });
+  return v6TaskRowB(t, o);
+};
+
+// ---------- przekazywanie zadania: przytrzymaj palec na zadaniu ----------
+function passSheet(id, fromU) {
+  const t = task(id); if (!t) return;
+  const el = bsOpen(`<div class="ps"><b class="ps-h">Przekaż zadanie</b><p class="ps-t">${esc(t.title)}</p><p class="muted small">Dotknij osobę, która ma je robić${fromU && fromU !== '_none' ? ` zamiast ${esc(firstName(fromU))}` : ''}.</p>
+    <div class="ps-grid">${team.members.map(m => `<button class="ps-p ${t.assignees.includes(m.user_id) ? 'on' : ''}" data-u="${m.user_id}" style="--c:${memberColor(m.user_id)}">${avatar(m.user_id, 40)}<span>${m.user_id === me() ? 'Ja' : esc(firstName(m.user_id))}</span></button>`).join('')}
+      <button class="ps-p" data-u="_none">${'<span class="av none" style="--s:40px">?</span>'}<span>Nikt</span></button></div>
+    <button class="btn ps-open" data-open>Otwórz szczegóły</button></div>`, 'ps-sheet');
+  el.querySelector('.ps').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if ('open' in b.dataset) { bsClose(true); taskDetail(id); return; }
+    const u = b.dataset.u, snap = snapshot();
+    if (u === '_none') t.assignees = [];
+    else if (fromU && fromU !== '_none' && t.assignees.includes(fromU)) t.assignees = [...new Set(t.assignees.map(a => a === fromU ? u : a))];
+    else t.assignees = [...new Set([...t.assignees, u])];
+    addLog(t, u === '_none' ? 'Zabrano wszystkie osoby' : 'Przekazano: ' + memberName(u));
+    bsClose(); ui.quiet = true; commit();
+    toast(u === '_none' ? 'Zadanie jest teraz nieprzypisane' : `Przekazano: ${u === me() ? 'Tobie' : firstName(u)}${u !== me() ? ' (dostanie powiadomienie)' : ''}`, snap);
+  });
+}
+(() => {
+  let lp = null, swallow = false;
+  document.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    const r = e.target.closest('.team-col .my-row, .team-col .dd-row, .team-col .task, .db-card .dd-row, .pl-sec .dd-row');
+    if (!r || e.target.closest('.st3, .row-avs, .task-actions, .my-dots')) return;
+    const id = r.dataset.id || r.querySelector('[data-id]')?.dataset.id; if (!id || task(id)?.cal === 'personal') return;
+    const from = r.closest('[data-uid]')?.dataset.uid;
+    lp = { x: e.clientX, y: e.clientY, r, timer: setTimeout(() => { if (!lp) return; lp.fired = true; navigator.vibrate?.(25); r.classList.add('lp-on'); setTimeout(() => r.classList.remove('lp-on'), 400); passSheet(id, from); }, 480) };
+  }, true);
+  document.addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.timer); lp = null; } }, { passive: true });
+  const end = () => { if (!lp) return; clearTimeout(lp.timer); if (lp.fired) swallow = Date.now(); lp = null; };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  document.addEventListener('click', e => { if (swallow && Date.now() - swallow < 450 && !e.target.closest('#bsheet')) { swallow = 0; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest('.team-col, .db-card, .pl-sec') && isTouch()) e.preventDefault(); });
+})();
+
+// ---------- ZROBIONE dla pracowników – prosta lista z przywracaniem ----------
+const v4RenderArchive = renderArchive;
+renderArchive = function () {
+  if (isAdmin()) return v4RenderArchive();
+  const since = Date.now() - 14 * 864e5, list = state.tasks.filter(t => t.completed && t.completedAt > since && t.kind !== 'event').sort((a, b) => b.completedAt - a.completedAt);
+  let html = header('Zrobione', { icon: sz(I.done, 24), iconCls: 'tile', sub: 'Ukończone zadania z ostatnich 2 tygodni. Jeśli coś oznaczono przez pomyłkę – dotknij „Przywróć”.' }), last = '';
+  list.forEach(t => {
+    const d = fmtDate(new Date(t.completedAt)), by = t.completedBy || t.assignees[0];
+    if (d !== last) { last = d; html += `<div class="ar-gh simple"><h3>${dayHead(d)}</h3></div>`; }
+    html += `<div class="ar-row simple"><span class="ar-ck">${I.checkSmall}</span><span class="ar-main" data-act="open" data-id="${t.id}"><span class="ar-title">${fmtText(t.title)}</span><span class="ar-meta">${by && member(by) ? `<span class="ar-who">${avatar(by, 20)} ${esc(by === me() ? 'Ty' : memberName(by))}</span>` : ''}<span>${fmtTime(t.completedAt)}</span></span></span><button class="btn sm ar-undo show" data-act="toggle" data-id="${t.id}">${sz(I.repeat, 14)} Przywróć</button></div>`;
+  });
+  return html + (list.length ? '' : emptyState('Jeszcze nic nie zrobiono', 'Gdy ktoś ukończy zadanie, pojawi się tutaj.'));
+};
+
+// ---------- funkcje zespołu (ustawia właściciel) ----------
+const v7RenderPrefs = renderPrefs;
+renderPrefs = function () {
+  let html = v7RenderPrefs();
+  const tab = PREF_TABS.some(t => t[0] === ui.prefTab) ? ui.prefTab : 'general';
+  if (tab === 'general' && isOwner() && team.ws) {
+    const tag = '<div class="pf2-body" data-tab="general">', i = html.indexOf(tag) + tag.length;
+    const s = wsSet(), sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="ws-feat" data-k="${k}" role="switch" aria-checked="${on}"><i></i></button>`;
+    html = html.slice(0, i) + `<section class="pf-card owner-card"><h3>Funkcje zespołu <span class="muted small">– ustawia właściciel, dotyczy wszystkich</span></h3>
+      ${prefRow('Projekty', 'Grupowanie zadań w projekty. Po wyłączeniu projekty znikają z widoku u wszystkich, ale przypisania zostają zapamiętane i wrócą po ponownym włączeniu.', sw('projects', !!s.projects))}
+      ${prefRow('Raporty dla administratorów', 'Właściciel widzi raporty zawsze. Pracownicy – nigdy.', sw('reportsAdmins', s.reportsAdmins !== false))}
+      <p class="muted small">Pracownicy widzą uproszczoną wersję zakładki „Zrobione” (lista i przywracanie). Pełna wersja ze statystykami jest dla właściciela i administratorów.</p></section>` + html.slice(i);
+  }
+  return html;
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act="ws-feat"]'); if (!b || !team.ws) return;
+  const k = b.dataset.k, cur = k === 'reportsAdmins' ? wsSet()[k] !== false : !!wsSet()[k];
+  const settings = Object.assign({}, wsSet(), { [k]: !cur });
+  if (!DEMO) { const { error } = await auth.sb.from('workspaces').update({ settings }).eq('id', team.ws.id); if (error) { toast('Nie udało się: ' + error.message); return; } }
+  team.ws.settings = settings; ui.quiet = true; render();
+  toast(k === 'projects' ? (settings.projects ? 'Projekty włączone dla całego zespołu' : 'Projekty wyłączone – przypisania zostały zapamiętane') : 'Zapisano');
+});
+
+// ---------- demo: podgląd jako pracownik ----------
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-act="demo-role"]')) return;
+  const m = member(me()); if (!m) return;
+  m.role = m.role === 'owner' ? 'member' : 'owner';
+  ui.quiet = true; render();
+  toast(m.role === 'owner' ? 'Widzisz aplikację jako właściciel' : 'Widzisz aplikację jako zwykły pracownik');
+});
+
+// ---------- kalendarz: widać kliknięcie „Dziś” i strzałek ----------
+document.addEventListener('click', e => { const b = e.target.closest('.cal-bar [data-act="cal-step"]'); if (b) ui.calPress = b.dataset.n; }, true);
+
+// ---------- po każdym rysowaniu ----------
+const v7RenderMainB = renderMain;
+renderMain = function () {
+  const v = ui.view.type;
+  if ((['projects', 'project', 'inbox'].includes(v) && !projOn()) || (v === 'reports' && !navAllowed('reports'))) { ui.view = { type: 'my' }; try { history.replaceState(null, '', '#my'); } catch (er) { /* */ } }
+  document.documentElement.classList.toggle('no-proj', !projOn());
+  ui.ddRows = ui.view.type === 'tasks' || (isNarrow() && ['team', 'person'].includes(ui.view.type));
+  try { v7RenderMainB(); } finally { ui.ddRows = false; }
+  if (DEMO && !$('.demo-bar')) $('#main')?.insertAdjacentHTML('afterbegin', `<div class="demo-bar"><b>Wersja demo</b><span>Przykładowa firma „Studio Nova” – zmiany nie są nigdzie zapisywane.</span><button class="btn sm demo-live ${demoLive.on ? 'on' : ''}" data-act="demo-live">${demoLive.on ? '● Zespół na żywo: wł.' : '○ Zespół na żywo: wył.'}</button><button class="btn sm" data-act="tour-start" data-i="0">Przewodnik</button><button class="btn sm" data-act="demo-exit">Zakończ demo</button></div>`);
+  if (DEMO && $('.demo-bar') && !$('.demo-role')) $('.demo-bar [data-act="demo-exit"]')?.insertAdjacentHTML('beforebegin', `<button class="btn sm demo-role" data-act="demo-role">${member(me())?.role === 'owner' ? 'Widok: właściciel' : 'Widok: pracownik'}</button>`);
+  if (ui.calPress != null) { const b = $(`.cal-bar [data-act="cal-step"][data-n="${ui.calPress}"]`); ui.calPress = null; if (b) { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 450); } }
+  if (isNarrow() && ui.view.type === 'team' && !$('.lp-hint')) $('#main .view-header')?.insertAdjacentHTML('afterend', '<p class="lp-hint">Przytrzymaj palec na zadaniu, aby przekazać je innej osobie.</p>');
 };
 
 // demo: kilka prywatnych spotkań (kolor „Prywatne”) i przykładowe blokady administratora

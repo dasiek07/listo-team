@@ -240,3 +240,16 @@ begin
   delete from ws_notifications where created_at < now() - interval '60 days';
 end $$;
 revoke execute on function public.ws_send_reminders() from public, anon, authenticated;
+
+-- ---------- funkcje zespołu włączane przez właściciela (np. projekty, raporty dla administratorów) ----------
+alter table public.workspaces add column if not exists settings jsonb not null default '{}'::jsonb;
+create or replace function public.workspaces_guard() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and new.settings is distinct from old.settings
+     and not exists (select 1 from ws_members where workspace_id = old.id and user_id = auth.uid() and role = 'owner') then
+    raise exception 'Funkcje zespołu zmienia tylko właściciel';
+  end if;
+  return new;
+end $$;
+drop trigger if exists workspaces_guard on public.workspaces;
+create trigger workspaces_guard before update on public.workspaces for each row execute function public.workspaces_guard();
